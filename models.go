@@ -124,41 +124,53 @@ type TorrentFileConfig struct {
 
 // TorrentResponse is a subset of torrent info returned by qBittorrent.
 type TorrentResponse struct {
-	AddedOn                  int         `json:"added_on"`
-	Category                 string      `json:"category"`
-	Completed                *int64      `json:"completed"` // Completed content bytes; nil when the server omits the field.
-	CompletionOn             int64       `json:"completion_on"`
-	Dlspeed                  int         `json:"dlspeed"`
-	Downloaded               int         `json:"downloaded"`
-	Eta                      int         `json:"eta"`
-	ForceStart               bool        `json:"force_start"`
-	Hash                     string      `json:"hash"`
-	InfoHashV1               string      `json:"infohash_v1"`
-	InfoHashV2               string      `json:"infohash_v2"`
-	MagnetURI                string      `json:"magnet_uri"`
-	MagnetLink               *MagnetLink `json:"magnet_link"`
-	Name                     string      `json:"name"`
-	NumComplete              int         `json:"num_complete"`
-	NumIncomplete            int         `json:"num_incomplete"`
-	NumLeechs                int         `json:"num_leechs"`
-	NumSeeds                 int         `json:"num_seeds"`
-	Popularity               float64     `json:"popularity"`
-	Priority                 int         `json:"priority"`
-	Progress                 float64     `json:"progress"`
-	Ratio                    float64     `json:"ratio"`
-	SavePath                 string      `json:"save_path"`
-	SeqDl                    bool        `json:"seq_dl"`
-	Size                     int         `json:"size"`
-	State                    string      `json:"state"`
-	SuperSeeding             bool        `json:"super_seeding"`
-	Upspeed                  int         `json:"upspeed"`
-	Uploaded                 int         `json:"uploaded"`
-	Tags                     string      `json:"tags"`
-	RatioLimit               float64     `json:"ratio_limit"`                 // Ratio limit (-2 = use global, -1 = no limit)
-	MaxRatio                 float64     `json:"max_ratio"`                   // Max ratio (alternative field name)
-	SeedingTimeLimit         int         `json:"seeding_time_limit"`          // Seeding time limit in minutes
-	MaxSeedingTime           int         `json:"max_seeding_time"`            // Max seeding time (alternative field name)
-	InactiveSeedingTimeLimit int         `json:"inactive_seeding_time_limit"` // Inactive seeding time limit in minutes
+	AddedOn                  int                `json:"added_on"`
+	Category                 string             `json:"category"`
+	Completed                *int64             `json:"completed"` // Completed content bytes; nil when the server omits the field.
+	CompletionOn             int64              `json:"completion_on"`
+	Dlspeed                  int                `json:"dlspeed"`
+	Downloaded               int                `json:"downloaded"`
+	Eta                      int                `json:"eta"`
+	ForceStart               bool               `json:"force_start"`
+	Hash                     string             `json:"hash"`
+	InfoHashV1               string             `json:"infohash_v1"`
+	InfoHashV2               string             `json:"infohash_v2"`
+	MagnetURI                string             `json:"magnet_uri"`
+	MagnetLink               *MagnetLink        `json:"magnet_link"`
+	Name                     string             `json:"name"`
+	NumComplete              int                `json:"num_complete"`
+	NumIncomplete            int                `json:"num_incomplete"`
+	NumLeechs                int                `json:"num_leechs"`
+	NumSeeds                 int                `json:"num_seeds"`
+	Popularity               float64            `json:"popularity"`
+	Priority                 int                `json:"priority"`
+	Progress                 float64            `json:"progress"`
+	Ratio                    float64            `json:"ratio"`
+	SavePath                 string             `json:"save_path"`
+	SeqDl                    bool               `json:"seq_dl"`
+	Size                     int                `json:"size"`
+	State                    string             `json:"state"`
+	SuperSeeding             bool               `json:"super_seeding"`
+	SeedingTime              *int64             `json:"seeding_time,omitempty"`  // Seconds
+	LastActivity             *int64             `json:"last_activity,omitempty"` // Unix seconds
+	LastSeenComplete         *int64             `json:"seen_complete,omitempty"` // Unix seconds
+	Upspeed                  int                `json:"upspeed"`
+	Uploaded                 int                `json:"uploaded"`
+	Tags                     string             `json:"tags"`
+	RatioLimit               float64            `json:"ratio_limit"`                 // Ratio limit (-2 = use global, -1 = no limit)
+	MaxRatio                 float64            `json:"max_ratio"`                   // Max ratio (alternative field name)
+	SeedingTimeLimit         int                `json:"seeding_time_limit"`          // Seeding time limit in minutes
+	MaxSeedingTime           int                `json:"max_seeding_time"`            // Max seeding time (alternative field name)
+	InactiveSeedingTimeLimit int                `json:"inactive_seeding_time_limit"` // Inactive seeding time limit in minutes
+	ShareLimits              TorrentShareLimits `json:"-"`                           // Local limits with field presence preserved
+}
+
+// TorrentShareLimits preserves the difference between a missing limit and an
+// explicit zero. Time limits are in minutes. -2 inherits and -1 is unlimited.
+type TorrentShareLimits struct {
+	Ratio               *float64 `json:"ratio_limit"`
+	SeedingTime         *int     `json:"seeding_time_limit"`
+	InactiveSeedingTime *int     `json:"inactive_seeding_time_limit"`
 }
 
 // MainDataResponse represents a subset of sync/maindata response.
@@ -172,9 +184,22 @@ type MainDataServerStateResponse struct {
 	AllTimeDownloaded     int    `json:"alltime_dl"`
 	AllTimeUploaded       int    `json:"alltime_ul"`
 	ConnectionStatus      string `json:"connection_status"`
+	DHTNodes              *int   `json:"dht_nodes,omitempty"`
 	GlobalRatio           string `json:"global_ratio"`
 	LastExternalAddressV4 string `json:"last_external_address_v4"`
 	LastExternalAddressV6 string `json:"last_external_address_v6"`
+}
+
+// DiagnosticSettings is the subset of preferences used to diagnose seeding
+// and connectivity. A nil pointer means the Web API omitted the preference.
+type DiagnosticSettings struct {
+	ListenPort                    *int     `json:"listen_port"`
+	MaxRatioEnabled               *bool    `json:"max_ratio_enabled"`
+	MaxRatio                      *float64 `json:"max_ratio"`
+	MaxSeedingTimeEnabled         *bool    `json:"max_seeding_time_enabled"`
+	MaxSeedingTime                *int     `json:"max_seeding_time"`
+	MaxInactiveSeedingTimeEnabled *bool    `json:"max_inactive_seeding_time_enabled"`
+	MaxInactiveSeedingTime        *int     `json:"max_inactive_seeding_time"`
 }
 
 // TransferInfoResponse represents global transfer information.

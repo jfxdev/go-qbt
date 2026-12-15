@@ -767,7 +767,6 @@ func (qb *Client) GetTorrentPeers(hash string) ([]*TorrentPeer, error) {
 	return peers, nil
 }
 
-// GetGlobalSettings gets qBittorrent global settings
 // BanPeers bans peers instance-wide, given as "ip:port"
 func (qb *Client) BanPeers(peers []string) error {
 	data := url.Values{
@@ -794,30 +793,48 @@ func (qb *Client) BanPeers(peers []string) error {
 	return nil
 }
 
+// GetGlobalSettings gets qBittorrent global settings.
 func (qb *Client) GetGlobalSettings() (*GlobalSettings, error) {
+	var settings GlobalSettings
+	if err := qb.getGlobalSettings(&settings); err != nil {
+		return nil, err
+	}
+	return &settings, nil
+}
+
+// GetDiagnosticSettings gets the listen port and share-limit preferences
+// without losing field presence.
+func (qb *Client) GetDiagnosticSettings() (*DiagnosticSettings, error) {
+	var settings DiagnosticSettings
+	if err := qb.getGlobalSettings(&settings); err != nil {
+		return nil, err
+	}
+	return &settings, nil
+}
+
+func (qb *Client) getGlobalSettings(settings any) error {
 	endpoint := fmt.Sprintf("%s/api/v2/app/preferences", qb.config.BaseURL)
 
 	resp, err := qb.doWithRetry(http.MethodGet, endpoint, nil, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get global settings: %w", err)
+		return fmt.Errorf("failed to get global settings: %w", err)
 	}
 	defer resp.Body.Close()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, fmt.Errorf("error reading response body: %w", err)
+		return fmt.Errorf("error reading response body: %w", err)
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("failed to get global settings. Status: %d, Response: %s", resp.StatusCode, string(body))
+		return fmt.Errorf("failed to get global settings. Status: %d, Response: %s", resp.StatusCode, string(body))
 	}
 
-	var settings GlobalSettings
-	if err := json.Unmarshal(body, &settings); err != nil {
-		return nil, fmt.Errorf("error decoding response: %w", err)
+	if err := json.Unmarshal(body, settings); err != nil {
+		return fmt.Errorf("error decoding response: %w", err)
 	}
 
-	return &settings, nil
+	return nil
 }
 
 // SetGlobalSettings sets qBittorrent global settings
