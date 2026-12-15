@@ -923,27 +923,46 @@ func (qb *Client) CreateCategory(name, savePath string) error {
 	return nil
 }
 
-// DeleteCategory removes a category
+// DeleteCategory removes a category. It is a single-name form of
+// RemoveCategories.
 func (qb *Client) DeleteCategory(name string) error {
+	return qb.RemoveCategories([]string{name})
+}
+
+// RemoveCategories removes one or more categories by their exact names.
+// Torrents in a removed category are left without a category; their files
+// are not touched. A category name may not contain a newline, since names
+// are sent to qBittorrent as a single newline-separated field. Removing a
+// category that does not exist is a no-op on qBittorrent's side.
+func (qb *Client) RemoveCategories(names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	for _, name := range names {
+		if name == "" || strings.ContainsAny(name, "\r\n") {
+			return fmt.Errorf("invalid category name %q: names must be non-empty and must not contain a line break", name)
+		}
+	}
+
 	data := url.Values{
-		"category": {name},
+		"categories": {strings.Join(names, "\n")},
 	}
 
 	headers := map[string]string{
 		"Content-Type": "application/x-www-form-urlencoded",
 	}
 
-	endpoint := fmt.Sprintf("%s/api/v2/torrents/deleteCategory", qb.config.BaseURL)
+	endpoint := fmt.Sprintf("%s/api/v2/torrents/removeCategories", qb.config.BaseURL)
 
 	resp, err := qb.doWithRetry(http.MethodPost, endpoint, []byte(data.Encode()), headers)
 	if err != nil {
-		return fmt.Errorf("failed to delete category: %w", err)
+		return fmt.Errorf("failed to remove categories: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("failed to delete category. Status: %d, Response: %s", resp.StatusCode, body)
+		return fmt.Errorf("failed to remove categories. Status: %d, Response: %s", resp.StatusCode, body)
 	}
 
 	return nil
