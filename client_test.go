@@ -1029,3 +1029,86 @@ func newIPv4TestServer(t *testing.T, handler http.Handler) *httptest.Server {
 	server.Start()
 	return server
 }
+
+func TestRemoveCategories(t *testing.T) {
+	recorder := newAPITestRecorder(t)
+	client := newTestClient(t, recorder.handler())
+
+	if err := client.RemoveCategories([]string{"games", " Games "}); err != nil {
+		t.Fatalf("RemoveCategories returned error: %v", err)
+	}
+
+	recorder.assertCalls(t, []expectedCall{
+		{Path: "/api/v2/app/version", Method: http.MethodGet},
+		{Path: "/api/v2/auth/login", Method: http.MethodPost},
+		{
+			Path:   "/api/v2/torrents/removeCategories",
+			Method: http.MethodPost,
+			Form: map[string]string{
+				"categories": "games\n Games ",
+			},
+		},
+	})
+}
+
+func TestDeleteCategory_UsesRemoveCategories(t *testing.T) {
+	recorder := newAPITestRecorder(t)
+	client := newTestClient(t, recorder.handler())
+
+	if err := client.DeleteCategory("movies"); err != nil {
+		t.Fatalf("DeleteCategory returned error: %v", err)
+	}
+
+	recorder.assertCalls(t, []expectedCall{
+		{Path: "/api/v2/app/version", Method: http.MethodGet},
+		{Path: "/api/v2/auth/login", Method: http.MethodPost},
+		{
+			Path:   "/api/v2/torrents/removeCategories",
+			Method: http.MethodPost,
+			Form: map[string]string{
+				"categories": "movies",
+			},
+		},
+	})
+}
+
+func TestRemoveCategories_EmptyIsNoop(t *testing.T) {
+	recorder := newAPITestRecorder(t)
+	client := newTestClient(t, recorder.handler())
+
+	if err := client.RemoveCategories(nil); err != nil {
+		t.Fatalf("RemoveCategories returned error: %v", err)
+	}
+
+	recorder.assertCalls(t, []expectedCall{})
+}
+
+func TestRemoveCategories_RejectsInvalidName(t *testing.T) {
+	for _, name := range []string{"", "a\nb", "a\rb"} {
+		recorder := newAPITestRecorder(t)
+		client := newTestClient(t, recorder.handler())
+
+		if err := client.RemoveCategories([]string{"movies", name}); err == nil {
+			t.Fatalf("expected error for %q, got nil", name)
+		}
+
+		recorder.assertCalls(t, []expectedCall{})
+	}
+}
+
+func TestRemoveCategories_PropagatesHTTPError(t *testing.T) {
+	recorder := newAPITestRecorder(t)
+	recorder.responses["/api/v2/torrents/removeCategories"] = endpointResponse{
+		statusCode: http.StatusConflict,
+		body:       "boom",
+	}
+	client := newTestClient(t, recorder.handler())
+
+	err := client.RemoveCategories([]string{"movies"})
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	if !strings.Contains(err.Error(), "failed to remove categories") || !strings.Contains(err.Error(), "boom") {
+		t.Fatalf("unexpected error message: %v", err)
+	}
+}

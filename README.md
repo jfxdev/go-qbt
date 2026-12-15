@@ -126,6 +126,7 @@ if err != nil {
 - `GetCategories()` - Get all categories
 - `CreateCategory(name, savePath string)` - Create new category
 - `DeleteCategory(name string)` - Delete category
+- `RemoveCategories(names []string)` - Delete categories by exact name (files are kept)
 
 ### Tags Management
 - `GetTags()` - Get all tags registered on the server, including tags not attached to any torrent
