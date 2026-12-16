@@ -578,7 +578,7 @@ func TestRemoveTrackers(t *testing.T) {
 			Method: http.MethodPost,
 			Form: map[string]string{
 				"hash": "hash-1",
-				"urls": "udp://tracker1.example:80\nudp://tracker2.example:80",
+				"urls": "udp://tracker1.example:80|udp://tracker2.example:80",
 			},
 		},
 	})
@@ -621,6 +621,7 @@ func TestEditTracker(t *testing.T) {
 			Method: http.MethodPost,
 			Form: map[string]string{
 				"hash":    "hash-1",
+				"url":     "udp://old.example:80",
 				"origUrl": "udp://old.example:80",
 				"newUrl":  "udp://new.example:80",
 			},
@@ -645,6 +646,71 @@ func TestEditTracker_PropagatesHTTPError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "tracker not found") {
 		t.Fatalf("expected response body in error, got %v", err)
+	}
+}
+
+func TestTrackerActionsAcceptNoContent(t *testing.T) {
+	recorder := newAPITestRecorder(t)
+	for _, action := range []string{"addTrackers", "removeTrackers", "editTracker"} {
+		recorder.responses["/api/v2/torrents/"+action] = endpointResponse{statusCode: http.StatusNoContent}
+	}
+	client := newTestClient(t, recorder.handler())
+
+	if err := client.AddTrackers("hash-1", []string{"udp://a.example:80"}); err != nil {
+		t.Fatalf("AddTrackers returned error: %v", err)
+	}
+	if err := client.RemoveTrackers("hash-1", []string{"udp://a.example:80"}); err != nil {
+		t.Fatalf("RemoveTrackers returned error: %v", err)
+	}
+	if err := client.EditTracker("hash-1", "udp://a.example:80", "udp://b.example:80"); err != nil {
+		t.Fatalf("EditTracker returned error: %v", err)
+	}
+}
+
+func TestRemoveTrackersEscapesByAPIVersion(t *testing.T) {
+	const escaped = "http://t.example/announce?k=a%2Bb"
+	cases := []struct {
+		name    string
+		version string
+		url     string
+		want    string
+		wantErr bool
+	}{
+		{name: "5.0 takes URLs literally", version: "2.11.2", url: escaped, want: escaped},
+		{name: "4.x takes URLs literally", version: "2.9.3", url: escaped, want: escaped},
+		{name: "5.1 decodes", version: "2.11.4", url: escaped, want: "http://t.example/announce?k=a%252Bb"},
+		{name: "5.2 decodes", version: "2.15.1", url: "http://t.example/a|b", want: "http://t.example/a%7Cb"},
+		{name: "5.0 cannot take a pipe", version: "2.11.2", url: "http://t.example/a|b", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var sent []string
+			client := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/v2/app/webapiVersion":
+					_, _ = io.WriteString(w, tc.version)
+				case "/api/v2/torrents/removeTrackers":
+					sent = append(sent, r.PostFormValue("urls"))
+				case "/api/v2/auth/login":
+					http.SetCookie(w, &http.Cookie{Name: "SID", Value: "test", HttpOnly: true, Secure: true})
+					_, _ = io.WriteString(w, "Ok.")
+				}
+			}))
+
+			err := client.RemoveTrackers("hash-1", []string{tc.url})
+			if tc.wantErr {
+				if err == nil || len(sent) != 0 {
+					t.Fatalf("expected an error and no request, got err=%v sent=%q", err, sent)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("RemoveTrackers returned error: %v", err)
+			}
+			if len(sent) != 1 || sent[0] != tc.want {
+				t.Fatalf("urls = %q, want %q", sent, tc.want)
+			}
+		})
 	}
 }
 
