@@ -163,6 +163,25 @@ type TorrentResponse struct {
 	MaxSeedingTime           int                `json:"max_seeding_time"`            // Max seeding time (alternative field name)
 	InactiveSeedingTimeLimit int                `json:"inactive_seeding_time_limit"` // Inactive seeding time limit in minutes
 	ShareLimits              TorrentShareLimits `json:"-"`                           // Local limits with field presence preserved
+	// Private is "private" in WebAPI 5.1 and later and IsPrivate is "isPrivate"
+	// in the 5.0 documentation. Both stay nil when qBittorrent does not report
+	// the flag; use IsPrivateTorrent to read them.
+	Private   *bool `json:"private,omitempty"`
+	IsPrivate *bool `json:"isPrivate,omitempty"`
+}
+
+// IsPrivateTorrent reports whether the torrent is private. known is false when
+// qBittorrent did not report the flag, so callers can treat "unknown" as
+// private when a wrong guess would leak a private torrent.
+func (t *TorrentResponse) IsPrivateTorrent() (private, known bool) {
+	switch {
+	case t.Private != nil:
+		return *t.Private, true
+	case t.IsPrivate != nil:
+		return *t.IsPrivate, true
+	default:
+		return false, false
+	}
 }
 
 // TorrentShareLimits preserves the difference between a missing limit and an
