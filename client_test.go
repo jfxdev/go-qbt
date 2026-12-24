@@ -1112,3 +1112,54 @@ func TestRemoveCategories_PropagatesHTTPError(t *testing.T) {
 		t.Fatalf("unexpected error message: %v", err)
 	}
 }
+
+func TestSetListenPort(t *testing.T) {
+	recorder := newAPITestRecorder(t)
+	client := newTestClient(t, recorder.handler())
+
+	if err := client.SetListenPort(51413); err != nil {
+		t.Fatalf("SetListenPort returned error: %v", err)
+	}
+
+	recorder.assertCalls(t, []expectedCall{
+		{Path: "/api/v2/app/version", Method: http.MethodGet},
+		{Path: "/api/v2/auth/login", Method: http.MethodPost},
+		{
+			Path:   "/api/v2/app/setPreferences",
+			Method: http.MethodPost,
+			JSONField: map[string]interface{}{
+				"listen_port": float64(51413),
+			},
+		},
+	})
+}
+
+func TestSetListenPort_RejectsOutOfRange(t *testing.T) {
+	for _, port := range []int{-1, 65536} {
+		recorder := newAPITestRecorder(t)
+		client := newTestClient(t, recorder.handler())
+
+		err := client.SetListenPort(port)
+		if err == nil {
+			t.Fatalf("port %d: expected error, got nil", port)
+		}
+		recorder.assertCalls(t, nil)
+	}
+}
+
+func TestSetListenPort_PropagatesSetPreferencesError(t *testing.T) {
+	recorder := newAPITestRecorder(t)
+	recorder.responses["/api/v2/app/setPreferences"] = endpointResponse{
+		statusCode: http.StatusBadRequest,
+		body:       "invalid port",
+	}
+	client := newTestClient(t, recorder.handler())
+
+	err := client.SetListenPort(6881)
+	if err == nil {
+		t.Fatal("expected error, got nil")
+	}
+	if !strings.Contains(err.Error(), "failed to set listen port") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}

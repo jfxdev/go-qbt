@@ -1579,6 +1579,44 @@ func (qb *Client) SuperSeedingMode(hash string, enabled bool) error {
 	return nil
 }
 
+// SetListenPort sets the incoming connection port (the listen_port preference)
+// without touching any other preference. Valid ports are 0 (random) through
+// 65535.
+func (qb *Client) SetListenPort(port int) error {
+	if port < 0 || port > 65535 {
+		return fmt.Errorf("invalid listen port %d: must be between 0 and 65535", port)
+	}
+
+	jsonData, err := json.Marshal(map[string]interface{}{"listen_port": port})
+	if err != nil {
+		return fmt.Errorf("failed to marshal settings: %w", err)
+	}
+
+	// The API requires application/x-www-form-urlencoded with a 'json' field
+	data := url.Values{
+		"json": {string(jsonData)},
+	}
+
+	headers := map[string]string{
+		"Content-Type": "application/x-www-form-urlencoded",
+	}
+
+	endpoint := fmt.Sprintf("%s/api/v2/app/setPreferences", qb.config.BaseURL)
+
+	resp, err := qb.doWithRetry(http.MethodPost, endpoint, []byte(data.Encode()), headers)
+	if err != nil {
+		return fmt.Errorf("failed to set listen port: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("failed to set listen port. Status: %d, Response: %s", resp.StatusCode, body)
+	}
+
+	return nil
+}
+
 // SetMaxActiveTorrentLimits sets all maximum active torrent limits at once
 func (qb *Client) SetMaxActiveTorrentLimits(maxDownloads, maxUploads, maxTorrents, maxChecking int) error {
 	// Create a map with only the fields to update
